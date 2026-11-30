@@ -57,9 +57,12 @@
     </section>
 
     <section>
-      <div class="section-head"><h2>Suitability score weights</h2></div>
-      <p class="hint">Score = weighted average of each plant's percentile rank (0–100). A factor with no data counts as the worst rank, so gaps never raise a score.</p>
+      <div class="section-head"><h2>Score weights</h2></div>
+      <p class="hint">Each group score is a weighted average of its factors (0–100). Most factors are percentile ranks among all plants. CO₂ avoided and SVI use fixed scales: CO₂ avoided runs from 0 at diesel break-even to 100 at a zero-carbon grid. Suitability = Feasibility + Climate factors. Benefit is kept separate and plotted against Feasibility. A factor with no data counts as 0, so gaps never raise a score.</p>
+      <label class="field-label" for="climate-src">Grid emissions for "CO₂ avoided"</label>
+      <select id="climate-src"></select>
       <div id="weights"></div>
+      <p class="hint">Burden (air-quality nonattainment, homes or schools on the access road) will be a flag, not a weight. It isn't mapped yet.</p>
     </section>
 
     <section>
@@ -89,6 +92,11 @@
     </div>
 
     <div class="charts">
+      <div class="card chart-card wide">
+        <div class="card-head"><h3>Feasibility vs. benefit</h3></div>
+        <div class="chart-box tall"><canvas id="c-fb"></canvas></div>
+        <p class="note" id="fb-note"></p>
+      </div>
       <div class="card chart-card">
         <div class="card-head"><h3>Plants by type</h3>
           <div class="seg" id="type-metric"><button data-v="count" class="on">Count</button><button data-v="mw">MW</button></div>
@@ -135,6 +143,8 @@
       Truck flows: FHWA/BTS Freight Analysis Framework v5, 2022 network assignment (modeled).
       Transmission: DHS/CISA HIFLD Electric Power Transmission Lines.
       Solar &amp; wind: NASA Langley POWER climatology API, 2001–2025 annual means (CERES SYN1deg ~1° solar, MERRA-2 0.5°×0.625° wind) (<a href="https://power.larc.nasa.gov/" target="_blank" rel="noopener">power.larc.nasa.gov</a>); 100 m wind is extrapolated from 10 m and 50 m with a power law.
+      Grid emissions: U.S. EPA eGRID2023 subregion output CO₂e rates (<a href="https://www.epa.gov/egrid" target="_blank" rel="noopener">epa.gov/egrid</a>); NREL Cambium 2024 Mid-case long-run marginal emission rates (<a href="https://www.nrel.gov/analysis/cambium.html" target="_blank" rel="noopener">nrel.gov</a>).
+      Community: CDC/ATSDR Social Vulnerability Index 2022, county (<a href="https://www.atsdr.cdc.gov/place-health/php/svi/index.html" target="_blank" rel="noopener">atsdr.cdc.gov</a>).
       Basemap © Esri.
     </footer>
   </main>

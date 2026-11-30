@@ -20,6 +20,10 @@ const FILES = {
   idleTx: "idle_plants_transmission.csv",
   coalTx: "coal_plants_transmission.csv",
   resource: "site_resource.csv",
+  gridEm: "plant_grid_emissions.csv",
+  cambium: "plant_cambium.csv",
+  community: "plant_community.csv",
+  camProfile: "cambium_hourly_profile.csv",
   countyMix: "county_grid_mix.csv",
   stateMix: "state_grid_mix.csv",
   trucks: "truck_routes.csv",
@@ -35,7 +39,20 @@ const PLANT_SOURCES = [
       mw: r.coal_mw, fuel: "coal", year: r.first_ret }) },
 ];
 // Extra columns joined by Plant ID (existing columns are never overwritten).
-const ENRICH = [FILES.retiredTx, FILES.idleTx, FILES.coalTx, FILES.resource];
+const ENRICH = [FILES.retiredTx, FILES.idleTx, FILES.coalTx, FILES.resource, FILES.gridEm, FILES.cambium, FILES.community];
+
+// Emissions screening constants: keep in step with scripts/grid_emissions.py.
+const DIESEL_KG_MI = 10.21 / 6.5;          // EPA diesel factor / AFDC Class 8 mpg
+const EV_KWH_MI = 2.0 * 1.1;               // NACFE Class 8 BEV x charging losses
+const BREAK_EVEN_G_KWH = DIESEL_KG_MI * 1000 / EV_KWH_MI;
+const MILES_PER_TRUCK = 150;               // assumed miles of driving each served truck gets from one stop
+// Which grid-emission figure drives "CO2 avoided per truck-mile".
+const CLIMATE_SRC = {
+  egrid:   { label: "eGRID 2023 average (today)", short: "today's grid", col: "co2_avoided_kg_mi_egrid", g: "egrid_co2e_g_kwh_delivered" },
+  cambium: { label: "Cambium marginal, 2027–46", short: "2027–46 marginal", col: "co2_avoided_kg_mi_cambium", g: "cambium_lrmer_g_kwh" },
+  smart:   { label: "Cambium marginal, swap station charging in the 12 cleanest hours", short: "2027–46, smart charging", col: "co2_avoided_kg_mi_cambium_smart", g: "cambium_lrmer_smart_g_kwh" },
+};
+const clamp01 = v => Math.min(1, Math.max(0, v));
 
 const CATEGORIES = [
   { id: "retired", label: "Retired coal (2015+)", color: "--s1" },
@@ -78,12 +95,31 @@ const FIELDS = {
   cRenew:   { label: "County renewable %", get: p => p.countyMix?.renewable_pct, fmt: num(0) },
   cFossil:  { label: "County fossil %", get: p => p.countyMix?.fossil_pct, fmt: num(0) },
   sRenew:   { label: "State renewable %", get: p => p.stateMix?.renewable_pct, fmt: num(0) },
+  gridG:    { label: "Grid CO₂e today (g/kWh)", get: p => p.egrid_co2e_g_kwh_delivered, fmt: num(0), lowerBetter: true },
+  camG:     { label: "Marginal CO₂e 2027–46 (g/kWh)", get: p => p.cambium_lrmer_g_kwh, fmt: num(0), lowerBetter: true },
+  camSmart: { label: "Marginal CO₂e, smart charging (g/kWh)", get: p => p.cambium_lrmer_smart_g_kwh, fmt: num(0), lowerBetter: true },
+  avoid:    { label: "CO₂ avoided (kg/truck-mi)", get: p => p[CLIMATE_SRC[state.climateSrc].col], fmt: num(2) },
+  co2Day:   { label: "Potential CO₂ avoided (t/day)", fmt: num(0), get: p => {
+              const a = FIELDS.avoid.get(p);
+              return isNum(a) && isNum(p.max_trucks_day_10mi) ? p.max_trucks_day_10mi * a * MILES_PER_TRUCK / 1000 : null; } },
+  svi:      { label: "Social vulnerability (SVI pctl)", get: p => isNum(p.svi_overall) ? 100 * p.svi_overall : null, fmt: num(0) },
+  unemp:    { label: "Unemployment %", get: p => p.unemployment_pct, fmt: num(1) },
+  pov:      { label: "Below 150% poverty %", get: p => p.poverty150_pct, fmt: num(1) },
+  feas:     { label: "Feasibility", get: p => p.groupScore?.feas, fmt: num(0) },
+  climate:  { label: "Climate", get: p => p.groupScore?.climate, fmt: num(0) },
+  benefit:  { label: "Benefit", get: p => p.groupScore?.benefit, fmt: num(0) },
+  coverage: { label: "Score data", get: p => p.nWeighted ? p.nHave / p.nWeighted : null,
+              fmt: v => v == null ? null : `${Math.round(100 * v)}%` },
   score:    { label: "Suitability score", get: p => p.score, fmt: num(0) },
 };
-const TABLE_COLS = ["name", "category", "state", "county", "fuel", "mw", "year", "dist", "trucks", "kv", "ghi", "wind100", "cRenew", "score"];
-const SORTABLE = ["score", "mw", "ghi", "dni", "wind100", "trucks", "dist", "kv", "cRenew", "sRenew", "year", "name", "state"];
-const COLOR_BY = [["category", "Plant type"], ["score", "Suitability score"], ["ghi", "Solar GHI"], ["wind100", "Wind speed (100 m est.)"],
-                  ["trucks", "Truck traffic nearby"], ["cRenew", "County renewable share"]];
+const TABLE_COLS = ["name", "category", "state", "county", "fuel", "mw", "year", "dist", "trucks", "kv", "ghi", "wind100", "gridG", "avoid",
+                    "svi", "feas", "climate", "benefit", "score", "coverage"];
+const SORTABLE = ["score", "feas", "climate", "benefit", "co2Day", "avoid", "gridG", "camG", "camSmart", "svi", "unemp", "pov",
+                  "mw", "ghi", "dni", "wind100", "trucks", "dist", "kv", "cRenew", "sRenew", "coverage", "year", "name", "state"];
+const COLOR_BY = [["category", "Plant type"], ["score", "Suitability score"], ["feas", "Feasibility score"], ["climate", "Climate score"],
+                  ["benefit", "Benefit score"], ["gridG", "Grid CO₂e today (eGRID)"], ["camG", "Marginal CO₂e 2027–46 (Cambium)"],
+                  ["co2Day", "Potential CO₂ avoided"], ["svi", "Social vulnerability"], ["ghi", "Solar GHI"],
+                  ["wind100", "Wind speed (100 m est.)"], ["trucks", "Truck traffic nearby"]];
 
 // Threshold sliders. dir "min" keeps plants >= value, "max" keeps <= value.
 const RANGES = [
@@ -93,18 +129,37 @@ const RANGES = [
   { f: "kv", dir: "min", label: "Min transmission kV within 1 mi", step: 5 },
   { f: "ghi", dir: "min", label: "Min solar GHI (kWh/m²/day)", step: 0.05 },
   { f: "wind100", dir: "min", label: "Min wind 100 m (m/s)", step: 0.1 },
-  { f: "cRenew", dir: "min", label: "Min county renewable %", step: 1 },
+  { f: "gridG", dir: "max", label: "Max grid CO₂e today (g/kWh)", step: 10 },
+  { f: "feas", dir: "min", label: "Feasibility gate (min score)", step: 5, min: 0, max: 100 },
+  { f: "benefit", dir: "min", label: "Min benefit score", step: 5, min: 0, max: 100 },
 ];
 
-// Suitability components: percentile rank of each field, weighted.
-const WEIGHTS = [
-  { f: "ghi", label: "Solar resource", init: 1 },
-  { f: "wind100", label: "Wind resource", init: 1 },
-  { f: "trucks", label: "Truck traffic", init: 1 },
-  { f: "dist", label: "Freight-route proximity", init: 1 },
-  { f: "kv", label: "Transmission voltage", init: 1 },
-  { f: "mw", label: "Site capacity", init: 0 },
+// Score groups (analysis.md, "Full proposed score"). Each factor is scored
+// 0–1, by percentile rank among all plants or, for physical quantities with a
+// meaningful scale, against fixed limits (`fixed`). Group score = weighted
+// average of its factors. Suitability = Feasibility + Climate factors
+// together; Benefit is kept apart and plotted against Feasibility.
+const GROUPS = [
+  { id: "feas", label: "Feasibility", q: "Will a hub work here?", inScore: true, factors: [
+    { f: "trucks", label: "Truck traffic", init: 1 },
+    { f: "dist", label: "Freight-route proximity", init: 1 },
+    { f: "kv", label: "Transmission voltage", init: 1 },
+    { f: "mw", label: "Site capacity", init: 0 },
+  ] },
+  { id: "climate", label: "Climate", q: "Does it cut emissions?", inScore: true, factors: [
+    // 0 at break-even with diesel (or worse), 1 at a zero-carbon grid
+    { f: "avoid", label: "CO₂ avoided per truck-mile", init: 2, fixed: v => clamp01(v / DIESEL_KG_MI) },
+    { f: "ghi", label: "Solar resource", init: 1 },
+    { f: "wind100", label: "Wind resource", init: 1 },
+  ] },
+  { id: "benefit", label: "Benefit", q: "Who gains?", factors: [
+    { f: "svi", label: "Social vulnerability (SVI)", init: 1, fixed: v => v / 100 },  // already a national percentile
+    { f: "unemp", label: "Unemployment", init: 1 },
+    { f: "pov", label: "Poverty", init: 1 },
+    { f: "mw", label: "Fossil MW lost or at risk (tax base)", init: 1 },
+  ] },
 ];
+const WEIGHTS = GROUPS.flatMap(g => g.factors.map(x => ({ ...x, group: g.id, key: `${g.id}:${x.f}` })));
 
 const TRUCK_BINS = [
   { id: "t1", label: "1,000–2,500", min: 1000, max: 2500, w: 1, o: 0.35, on: true },
@@ -116,8 +171,9 @@ const TRUCK_BINS = [
 const state = {
   plants: [], filtered: [], selected: null,
   search: "", cats: new Set(CATEGORIES.map(c => c.id)), fuels: new Set(FUELS), stateCode: "",
-  ranges: {}, weights: Object.fromEntries(WEIGHTS.map(w => [w.f, w.init])),
+  ranges: {}, weights: Object.fromEntries(WEIGHTS.map(w => [w.key, w.init])), climateSrc: "egrid",
   sortField: "score", sortDir: -1, colorBy: "category", typeMetric: "count",
+  profiles: new Map(),
 };
 const $ = s => document.querySelector(s);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -145,10 +201,14 @@ class Plant {
 
 async function loadAll() {
   const plantRows = await Promise.all(PLANT_SOURCES.map(s => loadCSV(s.file)));
-  const [enrich, countyMix, stateMix, trucks] = await Promise.all([
+  const [enrich, countyMix, stateMix, trucks, profile] = await Promise.all([
     Promise.all(ENRICH.map(f => loadCSV(f, true))),
-    loadCSV(FILES.countyMix, true), loadCSV(FILES.stateMix, true), loadCSV(FILES.trucks, true),
+    loadCSV(FILES.countyMix, true), loadCSV(FILES.stateMix, true), loadCSV(FILES.trucks, true), loadCSV(FILES.camProfile, true),
   ]);
+  for (const r of profile) {
+    if (!state.profiles.has(r.cambium_gea)) state.profiles.set(r.cambium_gea, Array(24).fill(null));
+    state.profiles.get(r.cambium_gea)[r.hour] = r.lrmer_g_kwh;
+  }
 
   const plants = [];
   PLANT_SOURCES.forEach((src, i) => {
@@ -169,32 +229,44 @@ async function loadAll() {
 }
 
 // --------------------------------------------------------------- scoring ----
+function percentileRank(f) {
+  const vals = state.plants.map(p => FIELDS[f].get(p)).filter(isNum).sort((a, b) => a - b);
+  return v => {
+    if (!isNum(v) || vals.length < 2) return null;
+    let lo = 0, hi = vals.length;               // count of values < v
+    while (lo < hi) { const m = (lo + hi) >> 1; vals[m] < v ? lo = m + 1 : hi = m; }
+    let r = lo; while (r < vals.length && vals[r] === v) r++;
+    const pct = ((lo + r - 1) / 2) / (vals.length - 1);   // mid-rank for ties
+    return FIELDS[f].lowerBetter ? 1 - pct : pct;
+  };
+}
+
 function computeScores() {
-  const ranks = {};
-  for (const { f } of WEIGHTS) {
-    const vals = state.plants.map(p => FIELDS[f].get(p)).filter(isNum).sort((a, b) => a - b);
-    ranks[f] = v => {
-      if (!isNum(v) || vals.length < 2) return null;
-      let lo = 0, hi = vals.length;               // count of values < v
-      while (lo < hi) { const m = (lo + hi) >> 1; vals[m] < v ? lo = m + 1 : hi = m; }
-      let r = lo; while (r < vals.length && vals[r] === v) r++;
-      const pct = ((lo + r - 1) / 2) / (vals.length - 1);   // mid-rank for ties
-      return FIELDS[f].lowerBetter ? 1 - pct : pct;
-    };
+  const scale = {};
+  for (const w of WEIGHTS) {
+    const rank = w.fixed ? null : percentileRank(w.f);
+    scale[w.key] = v => !isNum(v) ? null : w.fixed ? w.fixed(v) : rank(v);
   }
   for (const p of state.plants) {
-    // A factor with no data counts as the worst rank (0), so missing data can
-    // never lift a plant above one that was measured.
-    let sum = 0, wsum = 0;
-    p.scoreMissing = [];
-    for (const { f, label } of WEIGHTS) {
-      const w = state.weights[f];
-      if (!w) continue;
-      const r = ranks[f](FIELDS[f].get(p));
-      if (r == null) p.scoreMissing.push(label.toLowerCase());
-      sum += w * (r ?? 0); wsum += w;
+    // A factor with no data counts as the worst (0), so missing data can
+    // never lift a plant above one that was measured. Coverage records how
+    // many weighted factors each plant actually had.
+    const acc = Object.fromEntries(GROUPS.map(g => [g.id, { sum: 0, wsum: 0 }]));
+    p.scoreMissing = []; p.factorScore = {}; p.nHave = 0; p.nWeighted = 0;
+    for (const w of WEIGHTS) {
+      const wt = state.weights[w.key];
+      const r = scale[w.key](FIELDS[w.f].get(p));
+      p.factorScore[w.key] = r;
+      if (!wt) continue;
+      p.nWeighted++;
+      if (r == null) p.scoreMissing.push(`${w.label.toLowerCase()} (${GROUPS.find(g => g.id === w.group).label.toLowerCase()})`);
+      else p.nHave++;
+      acc[w.group].sum += wt * (r ?? 0); acc[w.group].wsum += wt;
     }
-    p.score = wsum ? Math.round(100 * sum / wsum) : null;
+    p.groupScore = Object.fromEntries(GROUPS.map(g => [g.id, acc[g.id].wsum ? Math.round(100 * acc[g.id].sum / acc[g.id].wsum) : null]));
+    const inScore = GROUPS.filter(g => g.inScore).map(g => acc[g.id]);
+    const ws = inScore.reduce((s, a) => s + a.wsum, 0);
+    p.score = ws ? Math.round(100 * inScore.reduce((s, a) => s + a.sum, 0) / ws) : null;
   }
 }
 
@@ -412,7 +484,76 @@ function renderCharts() {
   const counts = bins.map(b => P.filter(p => isNum(p.score) && p.score >= b && (b === 90 ? p.score <= 100 : p.score < b + 10)).length);
   upsert("c-score", barConfig(bins.map(b => `${b}–${b + (b === 90 ? 10 : 9)}`), counts, css("--s1"), { horizontal: false, title: "plants" }));
 
+  renderFeasBenefit(P, sel);
   renderMixSummary(P);
+}
+
+// Feasibility (x) vs Benefit (y). The guide lines sit at the feasibility gate
+// (when set, else 50) and at benefit 50; the upper-right box is the shortlist.
+function guides() {
+  const g = state.ranges.feas, b = state.ranges.benefit;
+  return { x: g?.active ? g.value : 50, y: b?.active ? b.value : 50 };
+}
+const quadrantPlugin = {
+  id: "quadrant",
+  beforeDatasetsDraw(chart) {
+    if (chart.canvas.id !== "c-fb") return;
+    const { ctx, chartArea: a, scales: { x, y } } = chart, gl = guides();
+    const gx = x.getPixelForValue(gl.x), gy = y.getPixelForValue(gl.y);
+    ctx.save();
+    ctx.fillStyle = css("--s3") + "1f";
+    ctx.fillRect(gx, a.top, a.right - gx, gy - a.top);
+    ctx.strokeStyle = css("--axis"); ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(gx, a.top); ctx.lineTo(gx, a.bottom); ctx.moveTo(a.left, gy); ctx.lineTo(a.right, gy); ctx.stroke();
+    ctx.setLineDash([]); ctx.fillStyle = css("--ink-2"); ctx.font = `600 11px ${Chart.defaults.font.family}`;
+    ctx.textAlign = "right"; ctx.fillText("Shortlist", a.right - 6, a.top + 14);
+    ctx.restore();
+  },
+};
+Chart.register(quadrantPlugin);
+
+function renderFeasBenefit(P, sel) {
+  const pts = P.filter(p => isNum(p.groupScore?.feas) && isNum(p.groupScore?.benefit));
+  const gl = guides();
+  const short = pts.filter(p => p.groupScore.feas >= gl.x && p.groupScore.benefit >= gl.y).length;
+  $("#fb-note").textContent = `${short.toLocaleString()} of ${pts.length.toLocaleString()} plants shown fall in the shortlist box. ` +
+    `Color = plant type. Move the "Feasibility gate" and "Min benefit score" thresholds to shift the box.`;
+  const cats = CATEGORIES.filter(c => state.cats.has(c.id));
+  upsert("c-fb", {
+    type: "scatter",
+    data: { datasets: [
+      ...cats.map(c => ({ label: c.label, data: pts.filter(p => p.category === c.id).map(p => ({ x: p.groupScore.feas, y: p.groupScore.benefit, p })),
+        backgroundColor: css(c.color) + "c0", borderColor: css("--surface"), borderWidth: 1, pointRadius: 4, pointHoverRadius: 6, pointHitRadius: 6 })),
+      ...(sel && isNum(sel.groupScore?.feas) && isNum(sel.groupScore?.benefit) ? [{ label: "Selected",
+        data: [{ x: sel.groupScore.feas, y: sel.groupScore.benefit, p: sel }],
+        backgroundColor: css("--ink"), borderColor: css("--surface"), borderWidth: 2, pointRadius: 7 }] : []),
+    ] },
+    options: {
+      maintainAspectRatio: false, animation: false,
+      scales: {
+        x: { min: 0, max: 100, title: { display: true, text: "Feasibility score →", color: css("--muted") }, grid: { color: css("--grid") }, border: { color: css("--axis") } },
+        y: { min: 0, max: 100, title: { display: true, text: "Benefit score →", color: css("--muted") }, grid: { color: css("--grid") }, border: { display: false } },
+      },
+      plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: {
+        title: c => c[0].raw.p.plant,
+        label: c => ` Feasibility ${c.raw.x} · Benefit ${c.raw.y} · Climate ${c.raw.p.groupScore.climate ?? "—"} · ${c.raw.p.state}` } } },
+      onClick: (e, els, chart) => els.length && select(chart.data.datasets[els[0].datasetIndex].data[els[0].index].p, true),
+      onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; },
+    },
+  });
+}
+
+// 24-hour Cambium marginal-emission profile for the selected plant's region.
+function renderProfile(p) {
+  if (charts["c-profile"]) { charts["c-profile"].destroy(); delete charts["c-profile"]; }
+  const prof = state.profiles.get(p.cambium_gea), el = document.getElementById("c-profile");
+  if (!prof || !el) return;
+  const clean = new Set(prof.map((v, h) => [v, h]).sort((a, b) => a[0] - b[0]).slice(0, 12).map(x => x[1]));
+  const cfg = barConfig(prof.map((_, h) => String(h)), prof, prof.map((_, h) => css(clean.has(h) ? "--s3" : "--neutral")),
+    { horizontal: false, title: "g/kWh", fmt: v => Math.round(v).toLocaleString() });
+  cfg.options.scales.x.ticks = { ...cfg.options.scales.x.ticks, autoSkip: true, maxRotation: 0, callback: (v, i) => i % 3 ? "" : `${i}h` };
+  cfg.options.plugins.tooltip.callbacks.title = c => `${c[0].label}:00 local time`;
+  charts["c-profile"] = new Chart(el, cfg);
 }
 
 function mixParts(row) {
@@ -458,24 +599,45 @@ function renderTable() {
 function select(p, pan) {
   state.selected = p;
   renderDetail();
+  $("#detail").scrollTop = 0;
   highlightMarker();
   document.querySelectorAll("#table tbody tr").forEach(tr => tr.classList.toggle("sel", tr.dataset.uid === p.uid));
   renderCharts();
   if (pan && isNum(p.lat)) map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 8), { duration: 0.6 });
 }
 
+// Non-CSV properties kept on each Plant (left out of "All CSV fields" and the export).
+const DERIVED = ["countyMix", "stateMix", "uid", "scoreMissing", "groupScore", "factorScore", "nHave", "nWeighted"];
+
+function scoreBlock(p) {
+  const bar = v => v == null ? '<span class="na">no data</span>'
+    : `<span class="sbar"><i style="width:${Math.round(100 * v)}%"></i></span>${Math.round(100 * v)}`;
+  return GROUPS.map(g => {
+    const rows = g.factors.filter(x => state.weights[`${g.id}:${x.f}`]).map(x =>
+      `<tr><td>${x.label}</td><td>${bar(p.factorScore?.[`${g.id}:${x.f}`])}</td></tr>`).join("");
+    return `<tr class="grp"><td>${g.label} <span class="q">${g.q}</span></td><td><b>${p.groupScore?.[g.id] ?? "—"}</b></td></tr>${rows}`;
+  }).join("") + `<tr class="grp"><td>Burden <span class="q">Who could be harmed?</span></td><td><span class="na">not yet mapped</span></td></tr>`;
+}
+
 function renderDetail() {
   const p = state.selected, el = $("#detail");
   if (!p) return;
+  const avoidRow = (label, col) => {
+    const a = p[col];
+    if (!isNum(a)) return "";
+    const pct = Math.round(100 * a / DIESEL_KG_MI);
+    return row(label, a > 0 ? `${a.toFixed(2)} kg/mi (${pct}% below diesel)` : `<span style="color:${css("--s8")}">${a.toFixed(2)} kg/mi: no better than diesel</span>`);
+  };
+  const g = v => isNum(v) ? `${Math.round(v).toLocaleString()} g/kWh` : null;
   const c = CAT[p.category];
   const row = (k, v) => v == null || v === "" ? "" : `<tr><td>${k}</td><td>${v}</td></tr>`;
-  const kv = rows => `<table class="kv">${rows.join("")}</table>`;
+  const kv = rows => rows.join("") ? `<table class="kv">${rows.join("")}</table>` : "";
   const mixBlock = (title, mix) => {
     const parts = mixParts(mix);
     if (!parts) return `<h4>${title}</h4><p class="note">No operating generators listed here in EIA-860M.</p>`;
     return `<h4>${title} · ${Math.round(mix.total_mw).toLocaleString()} MW, ${mix.n_plants} plants</h4>${mixBar(parts, mix.total_mw)}${mixLegend(parts, mix.total_mw)}`;
   };
-  const raw = Object.entries(p).filter(([k, v]) => !["countyMix", "stateMix", "uid", "scoreMissing"].includes(k) && v != null && v !== "")
+  const raw = Object.entries(p).filter(([k, v]) => !DERIVED.includes(k) && v != null && v !== "")
     .map(([k, v]) => row(esc(k), esc(typeof v === "number" ? +v.toFixed(4) : v))).join("");
 
   el.innerHTML = `
@@ -483,6 +645,8 @@ function renderDetail() {
     <div class="sub">${esc(p.county ?? "")}${p.county ? " County, " : ""}${esc(p.state)} · ${esc(p.owner ?? "")}</div>
     <span class="tag ${c.darkText ? "dark-text" : ""}" style="background:${css(c.color)}">${c.label}</span>
     ${isNum(p.score) ? `<span class="tag" style="background:${css("--ink-2")};color:${css("--surface")}">Score ${p.score}</span>` : ""}
+    <h4>Scores (0–100)</h4><table class="kv scores">${scoreBlock(p)}</table>
+    <p class="note">Suitability ${p.score ?? "—"} = Feasibility + Climate factors. ${p.nHave ?? 0} of ${p.nWeighted ?? 0} weighted factors had data.</p>
     <h4>Plant</h4>${kv([
       row(p.category === "idle" ? "Idle fossil capacity" : "Coal capacity", show("mw", p) + " MW"),
       row("Main fuel", p.fuel),
@@ -506,10 +670,32 @@ function renderDetail() {
       row("Nearest freight route", p.mi_to_freight_net == null ? null : `${esc(p.nearest_freight_rte ?? "—")} (${show("dist", p)} mi)`),
       row("Busiest segment ≤10 mi", p.max_trucks_day_10mi == null ? null : p.max_trucks_day_10mi ? show("trucks", p) + " trucks/day" : "None ≥1,000/day"),
     ])}
+    <h4>Grid emissions &amp; CO₂ avoided</h4>${kv([
+      row("eGRID subregion", p.egrid_subregion ? `${esc(p.egrid_subregion)} (${esc(p.egrid_subregion_name)})` : null),
+      row("Average today (eGRID 2023, delivered)", g(p.egrid_co2e_g_kwh_delivered)),
+      row("Cambium region", p.cambium_gea ? esc(p.cambium_gea) : (p.egrid_subregion ? "Not modeled outside the lower 48" : null)),
+      row("Marginal 2025 (Cambium)", g(p.cambium_lrmer_2025_g_kwh)),
+      row("Marginal, levelized 2027–46", g(p.cambium_lrmer_g_kwh)),
+      row("…charging in 12 cleanest hours", g(p.cambium_lrmer_smart_g_kwh)),
+      avoidRow("Avoided vs diesel, today", "co2_avoided_kg_mi_egrid"),
+      avoidRow("Avoided, 2027–46 marginal", "co2_avoided_kg_mi_cambium"),
+      avoidRow("Avoided, smart swap charging", "co2_avoided_kg_mi_cambium_smart"),
+      row(`Potential avoided (${CLIMATE_SRC[state.climateSrc].short})`, show("co2Day", p) && `${show("co2Day", p)} t CO₂/day`),
+    ]) || `<p class="note">No data.</p>`}
+    ${state.profiles.has(p.cambium_gea) ? `<div class="field-label" style="margin-top:8px">Marginal CO₂e by hour, levelized 2027–46 (g/kWh)</div>
+      <div class="profile-box"><canvas id="c-profile"></canvas></div>
+      <p class="note">Green = the 12 cleanest hours of the average day, when a swap station would charge its battery stock. Diesel break-even ≈ ${Math.round(BREAK_EVEN_G_KWH)} g/kWh.
+      "Potential avoided" assumes every truck on the busiest segment within 10 mi is served for ${MILES_PER_TRUCK} mi: an upper bound for comparing sites, not a forecast.</p>` : ""}
+    <h4>Community (CDC SVI 2022, county)</h4>${kv([
+      row("Social vulnerability", isNum(p.svi_overall) ? `${show("svi", p)}th percentile of U.S. counties` : null),
+      row("Unemployment", show("unemp", p) && show("unemp", p) + "%"),
+      row("Below 150% of poverty line", show("pov", p) && show("pov", p) + "%"),
+      row("County population", isNum(p.county_pop) ? p.county_pop.toLocaleString() : null),
+    ]) || `<p class="note">No SVI match (Puerto Rico and Connecticut aren't covered by the 2022 county file).</p>`}
     ${mixBlock(`${esc(p.county ?? "County")} County capacity mix`, p.countyMix)}
     ${mixBlock(`${esc(p.state)} statewide capacity mix`, p.stateMix)}
     <details class="raw"><summary>All CSV fields</summary><table class="kv">${raw}</table></details>`;
-  el.scrollTop = 0;
+  renderProfile(p);
 }
 
 // --------------------------------------------------------------- sidebar ----
@@ -523,8 +709,8 @@ function buildSidebar() {
 
   $("#f-ranges").innerHTML = RANGES.map(r => {
     const vals = state.plants.map(p => FIELDS[r.f].get(p)).filter(isNum);
-    r.min = Math.floor(Math.min(...vals) / r.step) * r.step;
-    r.max = Math.ceil(Math.max(...vals) / r.step) * r.step;
+    r.min ??= Math.floor(Math.min(...vals) / r.step) * r.step;
+    r.max ??= Math.ceil(Math.max(...vals) / r.step) * r.step;
     r.off = r.dir === "min" ? r.min : r.max;
     const v = r.init ?? r.off;
     state.ranges[r.f] = { value: v, active: v !== r.off };
@@ -533,8 +719,11 @@ function buildSidebar() {
   }).join("");
   RANGES.forEach(r => paintRange(r));
 
-  $("#weights").innerHTML = WEIGHTS.map(w => `<div class="range" data-w="${w.f}"><div class="top"><span>${w.label}</span><span class="val">${w.init}</span></div>
-    <input type="range" min="0" max="5" step="1" value="${w.init}" aria-label="${w.label} weight"></div>`).join("");
+  $("#weights").innerHTML = GROUPS.map(g => `<div class="wgroup"><div class="wgroup-head">${g.label} <span>${g.q}${g.inScore ? "" : " · kept out of suitability"}</span></div>` +
+    WEIGHTS.filter(w => w.group === g.id).map(w => `<div class="range" data-w="${w.key}"><div class="top"><span>${w.label}</span><span class="val">${w.init}</span></div>
+    <input type="range" min="0" max="5" step="1" value="${w.init}" aria-label="${g.label}: ${w.label} weight"></div>`).join("") + "</div>").join("");
+  $("#climate-src").innerHTML = Object.entries(CLIMATE_SRC).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("");
+  $("#climate-src").value = state.climateSrc;
 
   $("#sort-field").innerHTML = SORTABLE.map(f => `<option value="${f}">${FIELDS[f].label}</option>`).join("");
   $("#color-by").innerHTML = COLOR_BY.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
@@ -571,8 +760,9 @@ function wireEvents() {
   $("#weights").addEventListener("input", e => {
     const box = e.target.closest(".range"); state.weights[box.dataset.w] = +e.target.value;
     box.querySelector(".val").textContent = e.target.value;
-    computeScores(); update();
+    computeScores(); update(); renderDetail();
   });
+  $("#climate-src").addEventListener("change", e => { state.climateSrc = e.target.value; computeScores(); update(); renderDetail(); });
   $("#sort-field").addEventListener("change", e => {
     state.sortField = e.target.value; state.sortDir = FIELDS[state.sortField].text || FIELDS[state.sortField].lowerBetter ? 1 : -1; syncSort(); update();
   });
@@ -606,8 +796,8 @@ function wireEvents() {
 
 function reset() {
   Object.assign(state, { search: "", cats: new Set(CATEGORIES.map(c => c.id)), fuels: new Set(FUELS), stateCode: "",
-    weights: Object.fromEntries(WEIGHTS.map(w => [w.f, w.init])), sortField: "score", sortDir: -1 });
-  $("#search").value = ""; $("#f-state").value = ""; syncChecks(); syncSort();
+    weights: Object.fromEntries(WEIGHTS.map(w => [w.key, w.init])), climateSrc: "egrid", sortField: "score", sortDir: -1 });
+  $("#search").value = ""; $("#f-state").value = ""; $("#climate-src").value = state.climateSrc; syncChecks(); syncSort();
   for (const r of RANGES) {
     const v = r.init ?? r.off;
     state.ranges[r.f] = { value: v, active: v !== r.off };
@@ -616,13 +806,15 @@ function reset() {
   document.querySelectorAll("#weights .range").forEach(b => {
     const v = state.weights[b.dataset.w]; b.querySelector("input").value = v; b.querySelector(".val").textContent = v;
   });
-  computeScores(); update();
+  computeScores(); update(); renderDetail();
 }
 
 function exportCSV() {
   const rows = state.filtered.map(p => {
     const o = {};
-    for (const [k, v] of Object.entries(p)) if (!["countyMix", "stateMix", "uid", "scoreMissing"].includes(k)) o[k] = v;
+    for (const [k, v] of Object.entries(p)) if (!DERIVED.includes(k)) o[k] = v;
+    for (const g of GROUPS) o[`${g.id}_score`] = p.groupScore?.[g.id] ?? null;
+    o.suitability_score = p.score; o.score_factors_with_data = `${p.nHave}/${p.nWeighted}`;
     o.county_renewable_pct = p.countyMix?.renewable_pct ?? null; o.county_fossil_pct = p.countyMix?.fossil_pct ?? null;
     o.state_renewable_pct = p.stateMix?.renewable_pct ?? null;
     return o;
@@ -645,6 +837,8 @@ function renderKPIs() {
     [hv.toLocaleString(), "with a 230 kV+ line ≤1 mi"],
     [med("ghi")?.toFixed(2) ?? "—", "median solar GHI (kWh/m²/day)"],
     [med("wind100")?.toFixed(1) ?? "—", "median wind 100 m (m/s)"],
+    [med("gridG") != null ? Math.round(med("gridG")).toLocaleString() : "—", "median grid CO₂e today (g/kWh)"],
+    [P.filter(p => FIELDS.avoid.get(p) > 0).length.toLocaleString(), `where an e-truck beats diesel (${CLIMATE_SRC[state.climateSrc].short})`],
   ];
   $("#kpis").innerHTML = k.map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
 }

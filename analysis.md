@@ -157,6 +157,204 @@ Largest fully idle plants (≥20 MW):
 
 Transmission (`idle_plants_transmission.csv`, the 61 plants in the lower 48 that are ≥20 MW): **27 plants (6.6 GW) have a 230 kV+ line within 1 mile**. 17 have no mapped line, mostly small on-site plants.
 
+## Next layers: charging gaps, community benefit and burden
+
+*Planning notes, Nov 2026. The grid-emissions layer (eGRID and Cambium), the SVI / unemployment / poverty layer and the Feasibility / Climate / Benefit split are now in the dashboard; see "Implementation order" below. The other candidate layers are not built yet.*
+
+The current suitability score answers **"would a hub work here?"** (truck traffic, freight proximity, transmission, capacity, solar, wind). It says nothing about **who benefits** or **who carries the burden**. This section records the reasoning for adding that, and the layers to use.
+
+### Do chargers pull truck routes toward them? Mostly not
+
+Routes follow freight origins and destinations. Carriers plan around driver hours and cost per mile, so a detour of more than a few miles just to charge is expensive. **Chargers follow trucks; trucks don't follow chargers.** That is why truck volume and freight proximity stay the core of the feasibility score. A site with no traffic will sit unused no matter how much the community needs it.
+
+The useful version of the "remote site" idea is **filling gaps on rural corridors**. A heavy electric truck needs to recharge or swap every few hundred miles. Many long-haul corridors cross rural stretches with no heavy-duty charging, and those stretches often run past retired coal plants. So the right metric is **distance to the nearest existing heavy-duty charging or swap site on a busy corridor**, not remoteness. Federal planning follows the same logic: the National Zero-Emission Freight Corridor Strategy (Joint Office / DOE / DOT / EPA, March 2024) starts by building hubs where freight volume is high (2024–2027), then connects them along corridors (2027–2030), then expands to a full network by 2040 [S1].
+
+### What battery swapping changes about the economic case
+
+The proposal is mainly **battery-swap stations**, with plug-in chargers at some of them. Swapping is fast: CATL reports about 5 minutes per heavy-truck swap at its Qiji stations in China, and press reports on fleet deals give 3–5 minutes [S2][S3].
+
+- **Driver spending is not the economic argument.** A driver who is in and out in 5–10 minutes doesn't go shopping in town. Even where trucks plug in for longer, the federally required 30-minute break after 8 hours of driving [S4] is usually spent at the truck stop itself. Don't use local driver spending to justify a site.
+- **The economic value comes from the station itself:**
+  - **Jobs.** Swap stations need operators, battery handling, maintenance and security. That is more staff than an unattended charger lot.
+  - **Tax base.** A coal plant is often the biggest property-tax payer in its county. Rosebud County, MT got $20.0M of its $29.0M property-tax levy in 2018 from one coal plant [S5]. A study of six Illinois counties found annual losses above $2M per county after closures, and coal plant tax revenue was up to 35% of property taxes in some school districts [S6]. RFF's case study of the Huntley plant (Tonawanda, NY), one of the shortlisted sites above, describes the same loss of local revenue [S7]. A capital-heavy swap station on the same parcel puts some of that back. **This is the strongest economic argument.**
+  - **Grid revenue from the reused connection.** A swap station keeps a stock of batteries charging slowly, so it works partly as grid storage and can earn grid-services revenue through the plant's existing interconnection.
+  - **Lease and land revenue** instead of a vacant, possibly contaminated lot.
+- **Swapping depends on fleets.** It only works within one battery standard or a shared one. CATL's network claims compatibility with most mainstream Chinese heavy-truck models [S2], and its first big users are fleets such as J&T Express (5,000 trucks) [S3]. In the US, that makes **nearby fleet depots, distribution centers and intermodal yards** much more important than for generic public charging.
+
+### Traffic burden is small; the routes already exist
+
+The trucks are already on the corridor. A station adds only the short trip from the highway to the site and back. Most retired coal plants sit on industrial land outside town, which limits the local impact. Check one thing per site: **are there homes or schools along the access road?**
+
+On emissions: if the swap network is what lets diesel trucks on that corridor go electric, the community gets cleaner air along a route it already lives with.
+
+### So the community layer is about equity targeting
+
+The routes and their burden are already there. The question is **which of those communities also get the upside**: jobs, restored tax base and cleaner trucks. That matches the just-transition and "energy community" framing: new energy infrastructure goes where the old energy infrastructure left.
+
+### Proposed score structure
+
+| Score | Question | Inputs | How it's used |
+|---|---|---|---|
+| **Feasibility** (existing) | Will a hub work here? | Truck volume, freight proximity, transmission kV, capacity, solar, wind, **+ charging-gap distance**, **+ nearby fleet depots** | Gate: low-feasibility sites drop out regardless of need |
+| **Benefit** (new) | Who gains? | Social vulnerability, unemployment/poverty, Energy Community status, jobs and tax base lost at closure | Prioritizes among feasible sites |
+| **Burden** (new) | Who could be harmed? | Air-quality nonattainment, homes/schools near the site access | Flag shown on each site, not weighted into the score |
+
+Show Feasibility against Benefit as a **scatter**, not one blended number. The upper-right group (works well *and* helps a struggling community) is the shortlist. Blending the two hides the trade-off, and a reviewer can't tell why a site ranked high.
+
+### Candidate layers, by priority
+
+| # | Layer | Source | Level | Score |
+|---|---|---|---|---|
+| 1 | Distance to nearest public or heavy-duty-capable DC fast charger | NREL **Alternative Fuel Stations API** (AFDC) [S8] | Point | Feasibility |
+| 2 | **Energy Community** status, coal-closure category | DOE/NETL **IRA Energy Community Data Layers** [S9]; Treasury methodology, updated each May [S10] | Census tract | Benefit |
+| 3 | Freight / zero-emission corridor designations | FHWA **Alternative Fuel Corridors** [S11], **National Highway Freight Network** [S12], ZEF Corridor Strategy hubs [S1] | Line | Feasibility |
+| 4 | Social vulnerability | CDC/ATSDR **Social Vulnerability Index (SVI)** [S13]. CEJST and EJScreen were removed from federal sites in Jan–Feb 2025; archived copies are at Public Environmental Data Partners [S14][S15] | Census tract / county | Benefit |
+| 5 | Unemployment, income, poverty | BLS **LAUS** [S16]; Census **ACS 5-year** [S17]; optionally EIG **Distressed Communities Index** [S18] | County / tract | Benefit |
+| 6 | Coal ash (CCR) units and contamination | EPA **Coal Combustion Residuals** program and utility CCR disclosure sites [S19] | Point | Feasibility (constraint) |
+| 7 | Commercial electricity rates and demand charges | NREL/OpenEI **Utility Rate Database** [S20] | Utility territory | Feasibility |
+| 8 | Grid carbon intensity | EPA **eGRID** subregion emission rates [S21]. More defensible than the county capacity mix, because power flows across a region | eGRID subregion | Context |
+| 9 | Air-quality nonattainment | EPA **Green Book** [S22] | County / area | Burden |
+| 10 | Freight generators and truck parking | FHWA **Jason's Law** truck parking survey [S23]; warehouse and intermodal locations | Point | Feasibility (higher priority for swapping) |
+
+All of these join to the plant points by census tract, county or distance, so each fits the existing pattern: one script that writes one CSV, which the dashboard picks up.
+
+### Incentive caveats
+
+- **The 30C charger tax credit has ended.** Under IRA, 30C paid up to 30% of charger cost, but only in low-income or non-urban census tracts. That tied incentives directly to the equity layer. The 2025 reconciliation law (P.L. 119-21, "OBBB") ended it for property placed in service after **June 30, 2026** [S24][S25]. Don't count it for new sites.
+- **The Energy Community bonus** belongs to the clean-electricity credits (for example on-site solar or storage), not to the chargers. Its availability now depends on technology and construction-start dates under the same law. Check before counting it in a site's economics, and use the layer mainly as a well-defined, official marker of coal-closure communities.
+
+### Grid emissions in the suitability score
+
+The goal: add a **CO₂e per kWh of charge** factor to the score, beside the on-site solar and wind resource.
+
+#### Why not compute it from `county_grid_mix.csv`
+
+1. **The county file counts installed MW, not the energy produced.** Plants run very different shares of the time. Typical US capacity factors are roughly solar ~25%, wind ~35%, nuclear ~90% [S28], and standby gas units far lower. Weighting by capacity makes solar and wind look far bigger than they are and nuclear far smaller. Generation shares would need EIA-923.
+2. **Electricity doesn't stay in the county.** The grid balances power across a region, so a charger effectively draws the regional mix. One wind farm in a county doesn't make that county's charging clean. A county-level intensity number would mostly be noise.
+
+#### Better options
+
+| Option | What it is | Verdict |
+|---|---|---|
+| County capacity mix × lifecycle emission factors | Convert the existing file | Avoid, for the two reasons above |
+| **EPA eGRID subregion output emission rate** [S21] | lb CO₂e/MWh from actual generation, for ~26 regions. The standard "location-based" grid factor under the GHG Protocol Scope 2 guidance [S27] | **Step 1.** Free, easy to defend, one spatial join of plant points to eGRID subregion polygons |
+| **NREL Cambium long-run marginal emission rate (LRMER)** [S26] | Emissions from the generation that gets built or run because of new load, projected to 2050, with hourly profiles | **Step 2.** Best fit for this project |
+
+Two reasons Cambium fits well:
+- **A hub runs 20+ years** while the grid gets cleaner. Today's average undersells the lifetime benefit.
+- **Swap stations can choose when they charge.** The batteries charge in the background, so they can charge in clean hours such as midday solar. Hourly marginal rates can show that. Plug-in charging can't do this much, so it's a real advantage for the swapping proposal.
+
+#### From grid intensity to emissions avoided
+
+Grid intensity alone doesn't say whether an electric truck beats diesel. Rough figures, for screening only:
+
+- **Diesel Class 8:** ~10.2 kg CO₂ per gallon [S29] ÷ ~6.5 mpg [S30] ≈ **1.6 kg CO₂/mi** (tailpipe only; adding fuel production raises it further)
+- **Electric Class 8:** ~2 kWh/mi [S31] × ~1.1 for charging and battery losses × grid intensity
+  - at 400 g/kWh → **~0.9 kg/mi** (about 45% lower than diesel)
+  - at 800 g/kWh, a coal-heavy grid → **~1.8 kg/mi** (no better than diesel at the tailpipe)
+
+So on the dirtiest grids, using today's average, the climate benefit can disappear. That's the main reason grid intensity belongs in the score. A combined site metric:
+
+> **CO₂ avoided per day ≈ trucks/day nearby × (diesel kg/mi − electric kg/mi) × miles per truck served**
+
+That combines traffic and grid cleanliness into one real quantity instead of two unrelated percentile ranks. The miles-per-truck term is an assumption (for example, the distance one swap covers), so state it next to the result.
+
+#### How it fits with the on-site solar and wind factors
+
+Keep them as separate factors, but they interact. On-site generation lowers a site's effective intensity (effective ≈ share on-site × on-site intensity + share from grid × grid intensity), and it's worth the most where the grid is dirtiest. Getting the share right needs system sizing, which is beyond a screening score. **Remove the "county renewable %" factor** once grid intensity is in, so the same thing isn't counted twice. Keep the county mix in the detail panel as context.
+
+### Full proposed score
+
+This extends the Feasibility / Benefit / Burden split above with a separate **Climate** group:
+
+| Group | Factors | Role |
+|---|---|---|
+| **Feasibility** | Truck volume, freight distance, transmission kV, capacity, charging-gap distance, corridor designation, nearby fleet depots, demand-charge rate, coal ash constraint | Gate |
+| **Climate** | Grid intensity (eGRID → Cambium), CO₂ avoided per truck-mile, on-site solar, on-site wind | Weighted |
+| **Benefit** | SVI, unemployment / poverty, Energy Community status, retired MW (stand-in for lost tax base) | Weighted; plotted against Feasibility |
+| **Burden** | Air-quality nonattainment, homes or schools on the access road | Flag only |
+
+### Issues with the current scoring method (`computeScores` in `dashboard/app.js`)
+
+- **Percentile ranks erase magnitude.** 350 vs 900 g/kWh is a 2.5× difference, but percentiles only show which is higher. For physical quantities like grid intensity and CO₂ avoided, scale against fixed limits instead, for example 0–1,000 g/kWh linearly, or anchored to the point where electric stops beating diesel.
+- **Correlated factors double-count.** kV and capacity move together, and so do truck volume and freight distance. Four sliders mostly measure two things, which overweights grid access and traffic. Merge each pair, or lower their default weights.
+- **Missing data counts as the worst rank.** That's a fair conservative choice. But tract-level layers such as SVI will add more gaps, so also show how many factors each plant actually had data for.
+
+### Implementation order
+
+1. ~~Add the eGRID subregion intensity per plant, compute CO₂ avoided per truck-mile, and drop "county renewable %" from the weights. A new script writes one CSV.~~ **Done:** `scripts/grid_emissions.py` → `plant_grid_emissions.csv`.
+2. ~~Split the score into Feasibility / Climate / Benefit / Burden, and add the Feasibility vs Benefit scatter.~~ **Done** in `dashboard/app.js`. Benefit inputs come from `scripts/community.py` → `plant_community.csv`.
+3. ~~Add Cambium marginal-emission projections, including the hourly profile for swap-station charging.~~ **Done:** `scripts/cambium.py` → `plant_cambium.csv`, `cambium_hourly_profile.csv`.
+
+#### What was built, and what it shows
+
+**Step 1, eGRID.** Each plant gets its subregion by point-in-polygon on EPA's eGRID2023 subregion shapefile. All 753 sites land inside a polygon. Each plant also gets that subregion's total-output CO₂e rate (`SRC2ERTA`), converted to g/kWh and divided by (1 − grid gross loss), about 4.2%, to give the rate per kWh delivered to the charger. CO₂ avoided per truck-mile = 1.571 kg/mi diesel (10.21 kg/gal ÷ 6.5 mpg) − 2.0 kWh/mi × 1.1 × intensity. So break-even is **≈714 g/kWh delivered**.
+- **Today's lower-48 grid already clears break-even everywhere.** The dirtiest subregion in eGRID2023 is MRO East at ≈665 g/kWh delivered. Only Puerto Rico (14 sites, ≈733 g/kWh) is worse than diesel, and only just. The 800 g/kWh example above is therefore pessimistic for the mainland. For the 184 retired plants the median is 428 g/kWh, which saves **0.63 kg/mi, about 40% below diesel**.
+- "County renewable %" was never one of the score weights. It has now also been dropped from the thresholds, the table and color-by, and replaced by grid CO₂e. The county mix stays in the detail panel as context.
+
+**Step 2, score groups.** The weights panel now has three groups. Each group score is a weighted average of its factors, scaled 0–100:
+
+| Group | Factors (default weight) | Scaling |
+|---|---|---|
+| Feasibility | Truck traffic (1), freight proximity (1), transmission kV (1), site capacity (0) | Percentile rank |
+| Climate | CO₂ avoided per truck-mile (2), solar (1), wind (1) | CO₂ avoided on a **fixed scale**: 0 at diesel break-even or worse, 100 at a zero-carbon grid. Solar and wind are percentile ranks |
+| Benefit | County SVI (1), unemployment % (1), poverty % below 150% of the line (1), fossil MW lost or at risk (1) | SVI is already a national percentile, so it is used as is. The others are percentile ranks |
+| Burden | Not mapped yet | Flag only; the detail panel shows it as "not yet mapped" |
+
+- **Suitability score = Feasibility + Climate factors together.** Benefit is kept out of it, as argued above, and plotted against Feasibility in a new full-width scatter.
+- **The scatter has a shortlist box** whose edges are the new "Feasibility gate" and "Min benefit score" thresholds (50/50 when unset). With default weights and the eGRID source, **197 of 755 plants** fall in it.
+- Grid intensity and CO₂ avoided per mile are a straight-line function of each other, so only CO₂ avoided is weighted, to avoid counting the same thing twice.
+- Each plant now shows **how many weighted factors it had data for**: a table column, the detail panel and the export.
+- A sidebar selector chooses which emission figure drives CO₂ avoided: eGRID today, Cambium levelized marginal, or Cambium with smart charging.
+- Benefit data is CDC/ATSDR SVI 2022 at county level, which also carries ACS unemployment and poverty. It joins on state + county name for 734 of 753 sites. Puerto Rico is in a separate SVI file. Connecticut's 2022 rows are planning regions, not the old counties EIA uses.
+
+**Step 3, Cambium.** NREL Cambium 2024, Mid-case scenario, long-run marginal CO₂e (`lrmer_co2e`, combustion + precombustion), by GEA region and month × hour. Each value is divided by (1 − marginal distribution loss) to give the rate at end use. Years between Cambium's 5-year steps are interpolated linearly and averaged over a **2027–2046 hub life** (undiscounted; `DISCOUNT` in the script changes that). Two figures:
+- **Flat:** charging spread over all 24 hours.
+- **Smart:** the battery stock charges only in the 12 cleanest hours of each month's average day.
+
+Results:
+- **Levelized marginal rates are far below today's averages.** For the retired plants, CO₂ avoided rises from 40% below diesel (eGRID today) to **68% (Cambium flat)** and **73% (smart charging)**.
+- **The smart-charging gain is biggest in solar-heavy regions:** CAISO 100 → 54 g/kWh, FRCC 320 → 189, NorthernGrid South 219 → 136. It is small in PJM, NYISO and ISO-NE.
+- The detail panel shows each plant's 24-hour profile, with the 12 cleanest hours highlighted.
+- Cambium doesn't model Alaska, Hawaii or Puerto Rico, so those 26 plants have no Cambium value and score 0 on that factor when a Cambium source is selected.
+- NREL's data catalog (now NLR) was offline in Nov 2026, so the script downloads the full release from Catalyst Cooperative's Zenodo mirror (doi 10.5281/zenodo.18036226).
+
+**"Potential CO₂ avoided (t/day)"** = trucks/day on the busiest segment within 10 mi × kg avoided per mile × 150 mi. It is shown, sortable and usable for color-by, but **not weighted**, because it repeats the truck-traffic factor. Read it as an upper bound for comparing sites, not a forecast.
+
+### Sources for this section
+
+- [S1] Joint Office of Energy and Transportation, *National Zero-Emission Freight Corridor Strategy*, March 2024. https://driveelectric.gov/files/zef-corridor-strategy.pdf
+- [S2] CnEVPost, "CATL dual battery system for heavy truck electrification," Oct 2026. https://cnevpost.com/2026/10/20/catl-dual-battery-system-heavy-truck-electrification/ ; Electrive, "CATL unveils new battery solution for eHGVs," Oct 2026. https://electrive.com/2026/10/21/catl-unveils-new-battery-solution-for-ehgvs
+- [S3] Electrive, "J&T Express to deploy 5,000 CATL battery-swapping e-trucks," Jul 2026. https://www.electrive.com/2026/07/02/jt-express-to-deploy-5000-catl-battery-swapping-e-trucks/
+- [S4] FMCSA, Hours of Service regulations (49 CFR 395.3). https://www.fmcsa.dot.gov/regulations/hours-of-service
+- [S5] Montana Legislative Fiscal Division, *Natural Resources: Trends and Risk*, 2020. https://archive.legmt.gov/content/Publications/fiscal/2021-Interim/Jan-2020/Natural-Resources-trends-and-risk-FINAL.pdf
+- [S6] "Disparate Local Impacts of Closing Fossil Fuel Power Plants" (Univ. of Illinois Springfield). https://www.uis.edu/sites/default/files/inline-images/04-Disparate%20Local%20Impacts%20of%20Closing%20Fossil%20Fuel%20Power%20Plants.pdf
+- [S7] Propp, D. & Look, W., *Energy Transition Case Study: The Huntley Coal Plant in Tonawanda, New York*, Resources for the Future Report 23-15. https://www.rff.org/documents/4227/Report_23-15.pdf
+- [S8] NREL, Alternative Fuel Stations API. https://developer.nrel.gov/docs/transportation/alt-fuel-stations-v1/
+- [S9] DOE/NETL, IRA Energy Community Data Layers. https://edx.netl.doe.gov/dataset/ira-energy-community-data-layers
+- [S10] U.S. Treasury, Energy Community data methodology (V3, Jun 2026). https://home.treasury.gov/system/files/131/EC-Data-Methodology-V3-06122026.pdf
+- [S11] FHWA, Alternative Fuel Corridors. https://www.fhwa.dot.gov/environment/alternative_fuel_corridors/
+- [S12] FHWA, National Highway Freight Network. https://ops.fhwa.dot.gov/freight/infrastructure/national_network.htm
+- [S13] CDC/ATSDR, Social Vulnerability Index. https://www.atsdr.cdc.gov/place-health/php/svi/index.html
+- [S14] Harvard EELP, Federal Environmental Justice Tracker: CEJST removed. https://eelp.law.harvard.edu/tracker/ceqs-climate-economic-justice-screening-tool-removed/
+- [S15] EDGI, "Trump Removes Access to CEJST, Our New Coalition Restores It." https://envirodatagov.org/?p=11390 ; archived tools at https://screening-tools.com
+- [S16] BLS, Local Area Unemployment Statistics. https://www.bls.gov/lau/
+- [S17] U.S. Census Bureau, American Community Survey. https://www.census.gov/programs-surveys/acs
+- [S18] Economic Innovation Group, Distressed Communities Index. https://eig.org/distressed-communities/
+- [S19] U.S. EPA, Coal Ash (Coal Combustion Residuals). https://www.epa.gov/coalash
+- [S20] OpenEI, Utility Rate Database. https://openei.org/wiki/Utility_Rate_Database
+- [S21] U.S. EPA, eGRID. https://www.epa.gov/egrid
+- [S22] U.S. EPA, Green Book (nonattainment areas). https://www.epa.gov/green-book
+- [S23] FHWA, Jason's Law Truck Parking Survey. https://ops.fhwa.dot.gov/freight/infrastructure/truck_parking/jasons_law/
+- [S24] IRS, FAQs for modification of sections 25C, 25D, 25E, 30C, 30D, 45L, 45W and 179D under P.L. 119-21. https://www.irs.gov/newsroom/faqs-for-modification-of-sections-25C-25D-25E-30C-30D-45L-45W-and-179D-under-public-law-119-21-139-stat-72-july-4-2025-commonly-known-as-the-one-big-beautiful-bill-obbb
+- [S25] AFDC, Alternative Fuel Infrastructure Tax Credit. https://afdc.energy.gov/laws/10513
+- [S26] NREL, Cambium (long-run marginal emission rates and hourly grid projections). https://www.nrel.gov/analysis/cambium.html
+- [S27] GHG Protocol, Scope 2 Guidance (location-based method). https://ghgprotocol.org/scope-2-guidance
+- [S28] U.S. EIA, *Electric Power Monthly*, Table 6.07.A (capacity factors by technology). https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_6_07_a
+- [S29] U.S. EPA, GHG Emission Factors Hub (diesel CO₂ per gallon). https://www.epa.gov/climateleadership/ghg-emission-factors-hub
+- [S30] AFDC, Average fuel economy by major vehicle category. https://afdc.energy.gov/data/10310
+- [S31] NACFE, *Run on Less – Electric* (measured Class 8 battery-electric truck energy use). https://nacfe.org/research/run-on-less-electric-depot/
+
 ## Data sources
 
 | Data | Source | Used for |
@@ -166,6 +364,9 @@ Transmission (`idle_plants_transmission.csv`, the 61 plants in the lower 48 that
 | Transmission lines | DHS / CISA **HIFLD "Electric Power Transmission Lines"** (ArcGIS feature service, last data edit Sep 2023). https://services1.arcgis.com/Hp6G80Pky0om7QvQ/arcgis/rest/services/Electric_Power_Transmission_Lines/FeatureServer/0 | Line voltage near each retired, idle (≥20 MW) and operating coal plant |
 | Solar and wind resource | NASA Langley Research Center **POWER Climatology API** (v2, "RE" community), 2001–2025 annual means. Solar from CERES SYN1deg (~1° grid), wind and temperature from NASA GMAO MERRA-2 (0.5° × 0.625°). https://power.larc.nasa.gov/ | GHI, DNI, clearness index, 10 m / 50 m wind and mean temperature at each plant (`site_resource.csv`) |
 | Local grid mix | U.S. EIA-860M (same workbook), every generator with status "operating" | Installed capacity by resource type per county and per state (`county_grid_mix.csv`, `state_grid_mix.csv`) |
+| Grid emissions today | U.S. EPA **eGRID2023** (rev 2, Jun 2025) subregion total-output CO₂e rate and grid gross loss; eGRID2023 subregion shapefile. https://www.epa.gov/egrid | `plant_grid_emissions.csv` |
+| Marginal emissions, 2025–2050 | NREL **Cambium 2024**, Mid-case, LRMER by GEA region, annual and month × hour; GEA shapefile. https://www.nrel.gov/analysis/cambium.html (files via Zenodo mirror, doi 10.5281/zenodo.18036226) | `plant_cambium.csv`, `cambium_hourly_profile.csv` |
+| Social vulnerability, unemployment, poverty | CDC/ATSDR **Social Vulnerability Index 2022**, U.S. county file (ACS 2018–2022). https://www.atsdr.cdc.gov/place-health/php/svi/index.html | `plant_community.csv` |
 | Basemap | Esri World Light/Dark Gray Canvas | Dashboard only |
 
 Caveats for the newer layers:
@@ -194,6 +395,11 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # once
 6. `scripts/fetch_resource.py` → `site_resource.csv` (NASA POWER, cached in `data/cache/nasa_power/`; `--skip-resource` skips it)
 7. `scripts/grid_mix.py` → `county_grid_mix.csv`, `state_grid_mix.csv`
 8. `scripts/export_trucks.py` → `truck_routes.csv` (the FAF5 layer as CSV with WKT geometry, for the dashboard)
+9. `scripts/grid_emissions.py` → `plant_grid_emissions.csv` (eGRID, downloaded once into `data/raw/egrid/`)
+10. `scripts/cambium.py` → `plant_cambium.csv`, `cambium_hourly_profile.csv` (Cambium 2024, ~50 MB once into `data/raw/cambium/`)
+11. `scripts/community.py` → `plant_community.csv` (CDC SVI, once into `data/raw/svi/`)
+
+`--skip-downloads` skips steps 9–11.
 
 The dashboard (`index.html` + `dashboard/`) has no build step. It reads these CSVs in the browser, so run `python -m http.server 8000` in the repo folder and open http://localhost:8000. See the README for what each script and dashboard feature does.
 

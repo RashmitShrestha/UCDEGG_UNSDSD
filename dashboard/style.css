@@ -123,6 +123,18 @@ details.raw .kv td { font-size: 12px; word-break: break-word; }
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .chart-card { padding: 12px 14px; }
 .chart-box { position: relative; height: 230px; }
+.chart-box.tall { height: 340px; }
+.chart-card.wide { grid-column: 1 / -1; }
+.profile-box { position: relative; height: 130px; }
+
+.wgroup { margin-top: 10px; padding-top: 6px; border-top: 1px dashed var(--grid); }
+.wgroup-head { font-weight: 600; }
+.wgroup-head span { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.kv.scores tr.grp td { padding-top: 6px; font-weight: 600; color: var(--ink); }
+.kv.scores tr.grp .q { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.kv.scores tr:not(.grp) td:first-child { padding-left: 10px; }
+.sbar { display: inline-block; width: 70px; height: 7px; border-radius: 4px; background: var(--surface-2); margin-right: 6px; vertical-align: 0; overflow: hidden; }
+.sbar i { display: block; height: 100%; background: var(--accent); }
 .seg { display: inline-flex; border: 1px solid var(--axis); border-radius: 6px; overflow: hidden; }
 .seg button { border: 0; background: none; color: var(--ink-2); padding: 3px 10px; font: inherit; cursor: pointer; }
 .seg button.on { background: var(--surface-2); color: var(--ink); font-weight: 600; }

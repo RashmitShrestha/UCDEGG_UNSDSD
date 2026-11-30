@@ -14,6 +14,10 @@ Steps:
   6. solar + wind resource at each site (cached)  scripts/fetch_resource.py
   7. county / state capacity mix                  scripts/grid_mix.py
   8. truck network as CSV for the dashboard       scripts/export_trucks.py
+  9. eGRID grid intensity + CO2 avoided per mile  scripts/grid_emissions.py
+ 10. Cambium marginal emissions + hourly profile  scripts/cambium.py
+ 11. county SVI, unemployment, poverty            scripts/community.py
+     (9-11 download once into data/raw/; --skip-downloads skips them)
 
 Python only writes CSVs. The dashboard (index.html) reads them in the browser,
 so it needs no rebuild: serve the folder (python -m http.server) and reload.
@@ -45,6 +49,7 @@ def main() -> None:
     ap.add_argument("--eia", type=Path, help="EIA-860M workbook (default: download the latest)")
     ap.add_argument("--skip-transmission", action="store_true")
     ap.add_argument("--skip-resource", action="store_true", help="skip the NASA POWER queries")
+    ap.add_argument("--skip-downloads", action="store_true", help="skip eGRID, Cambium and SVI (steps 9-11)")
     a = ap.parse_args()
 
     if a.eia:
@@ -68,6 +73,10 @@ def main() -> None:
         run("fetch_resource.py")
     run("grid_mix.py", xlsx)
     run("export_trucks.py")
+    if not a.skip_downloads:
+        run("grid_emissions.py")
+        run("cambium.py")
+        run("community.py")
     print("\nAll outputs updated. Check summary_stats.md against analysis.md for changed numbers.")
 
 

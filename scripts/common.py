@@ -20,10 +20,12 @@ FUEL_GROUP = {
 
 def load_eia(xlsx: Path, sheet: str) -> pd.DataFrame:
     """One EIA-860M inventory sheet ("Operating" or "Retired"), Puerto Rico included."""
-    frames = []
+    frames = [] # List to hold dataframes for the main sheet and Puerto Rico sheet
+
     for name in (sheet, f"{sheet}_PR"):
         d = pd.read_excel(xlsx, sheet_name=name, header=2)
         frames.append(d[pd.to_numeric(d["Plant ID"], errors="coerce").notna()])
+
     g = pd.concat(frames, ignore_index=True)
     g["Plant ID"] = g["Plant ID"].astype(int)
     g["fuel_group"] = g["Energy Source Code"].map(FUEL_GROUP)
